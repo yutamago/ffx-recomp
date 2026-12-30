@@ -26,6 +26,9 @@ enum class Command {
     game_options,  // the main menu's entry that opens the Game options page (the game's own options: what its launcher also shows)
     option_toggle, // Game options page: the highlighted option is switched (option_row() says which)
     picture_page,  // the main menu's entry that opens the Picture page (look, anti-aliasing, shape, resolution, text, full screen, FPS)
+    steam_page,    // the main menu's entry that opens the Steam saves page (only with PS2_STEAM_SAVES: the game has a Steam version)
+    steam_import, steam_export,   // ... its saves onto the memory card, and the card's to it
+    steam_both,    // ... and what becomes of a save played on in both: both are kept, or the newest
     controls_page, // the main menu's entry that opens the Controls page (button icons, show keys, change keys)
     back_page,     // a sub page's Back line
     preset,        // Picture page: resolution, anti-aliasing, look and text at once (Light, Balanced, Quality; Custom when none fits)
@@ -99,6 +102,8 @@ struct Values {
         bool waits = false;   // another option has to be on for this one to do anything: dimmed
     };
     std::vector<OptionRow> option_rows;
+    bool steam_newest = false;   // Steam saves page: the newest of two is kept, not both
+    std::string steam_note;      // and what the last import or export did
     std::string option_note;  // what the last switch did ("Double AP: on ...")
 };
 
@@ -157,7 +162,7 @@ private:
     bool open_ = false;
     int selected_ = 0;
     bool quit_armed_ = false;  // Quit was chosen once; the next Enter ends the game, anything else takes it back
-    enum class Page { main, keys, options, picture, controls, display } page_ = Page::main;
+    enum class Page { main, keys, options, picture, controls, display, steam } page_ = Page::main;
     int sub_selected_ = 0;     // the Controls page's highlight while the keys page (opened from it) is shown
     int option_rows_ = 0;
     int main_selected_ = 0;    // the main page's highlight while the keys page is shown
@@ -172,6 +177,7 @@ private:
     };
     std::vector<Hit> hits_;        // where the last drawing put the lines that can be highlighted (window pixels), for the mouse
     void fit();                // scrolls the keys page so that the highlighted line is shown
+    int list_page() const;     // the current page's number in entries_of
     int count() const;         // lines that can be highlighted on the current page
     void draw_keys(int window_width, int window_height, const Values &values, Picture &out);
     void draw_options(int window_width, int window_height, const Values &values, Picture &out);

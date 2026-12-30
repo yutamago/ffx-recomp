@@ -1,6 +1,7 @@
 #include "quickmenu.hpp"
 #include "keymap.hpp"   // keymap::tr: the menu in the language the launcher passes (PS2_LANG)
 #include "ps2/os.hpp"
+#include "ps2/steam_saves.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -332,11 +333,13 @@ struct Entry {
     const char *key;
     const char *group_en, *group_pt;
 };
-const std::vector<Entry> &entries_of(int page) {   // 0 main, 1 picture, 2 controls, 3 display
-    static const std::vector<Entry> kMain = {
+const std::vector<Entry> &entries_of(int page) {   // 0 main, 1 picture, 2 controls, 3 display, 4 Steam saves
+    static const std::vector<Entry> kMain = [] { std::vector<Entry> list = {
         {Command::resume, "F1", "GAME", "JOGO"}, {Command::save, "F5", "", ""}, {Command::load, "F8", "", ""}, {Command::speed, "F6", "", ""},
         {Command::volume, "", "SETTINGS", "DEFINI\xC3\x87\xC3\x95" "ES"}, {Command::game_options, "", "", ""}, {Command::picture_page, "", "", ""}, {Command::display_page, "", "", ""},
-        {Command::controls_page, "", "", ""}, {Command::defaults, "", "", ""}, {Command::restart, "", "", ""}, {Command::quit, "", "", ""}};
+        {Command::controls_page, "", "", ""}, {Command::steam_page, "", "", ""}, {Command::defaults, "", "", ""}, {Command::restart, "", "", ""}, {Command::quit, "", "", ""}};
+        if (!ps2::steam::available()) list.erase(std::remove_if(list.begin(), list.end(), [](const Entry &e) { return e.cmd == Command::steam_page; }), list.end());
+        return list; }();
     static const std::vector<Entry> kPicture = [] { std::vector<Entry> list = {
         {Command::preset, "", "", ""}, {Command::scale, "", "", ""}, {Command::look, "F2", "", ""}, {Command::aa, "", "", ""}, {Command::sharp_2d, "", "", ""}, {Command::detail, "", "", ""},
         {Command::distant, "", "", ""}, {Command::hd_scenery, "", "HD", "HD"}, {Command::hd_world, "", "", ""}, {Command::film_hd, "", "", ""}, {Command::hd_letters, "", "", ""}, {Command::mods, "", "", ""}, {Command::back_page, "", "", ""}};   // (in the launcher's order: its Picture tab, then its HD tab)
@@ -349,7 +352,8 @@ const std::vector<Entry> &entries_of(int page) {   // 0 main, 1 picture, 2 contr
         {Command::icons, "", "", ""}, {Command::nintendo, "", "", ""}, {Command::keys, "", "", ""}, {Command::change_keys, "", "", ""}, {Command::back_page, "", "", ""}};
         if (ps2::os::env("PS2_CONFIRM") == "circle") list.erase(std::remove_if(list.begin(), list.end(), [](const Entry &e) { return e.cmd == Command::nintendo; }), list.end());   // (window.cpp circle_confirms)
         return list; }();
-    return page == 1 ? kPicture : page == 2 ? kControls : page == 3 ? kDisplay : kMain;
+    static const std::vector<Entry> kSteam = {{Command::steam_import, "", "", ""}, {Command::steam_export, "", "", ""}, {Command::steam_both, "", "", ""}, {Command::back_page, "", "", ""}};
+    return page == 1 ? kPicture : page == 2 ? kControls : page == 3 ? kDisplay : page == 4 ? kSteam : kMain;
 }
 constexpr int kVisibleRows = 11;  // lines of the keys page shown at once; the page scrolls
 
@@ -392,6 +396,10 @@ std::string label_of(Command c) {
     case Command::game_options: return tr("Game options", "Op\xC3\xA7\xC3\xB5" "es do jogo");
     case Command::picture_page: return tr("Picture", "Imagem");
     case Command::controls_page: return tr("Controls", "Controlos");
+    case Command::steam_page: return tr("Steam saves", "Saves da Steam");
+    case Command::steam_import: return tr("Import from Steam", "Importar da Steam");
+    case Command::steam_export: return tr("Export to Steam", "Exportar para a Steam");
+    case Command::steam_both: return tr("Played on in both", "Continuado nos dois");
     case Command::back_page: return tr("Back", "Voltar");
     default: return "";
     }
@@ -401,6 +409,7 @@ std::string label_of(Command c) {
 std::string value_of(Command c, const Values &v) {
     switch (c) {
     case Command::load: return v.load_choice;
+    case Command::steam_both: return v.steam_newest ? keymap::tr("Keep the newest", "Fica o mais recente") : keymap::tr("Keep both", "Ficam os dois");
     case Command::speed: return v.speed <= 1 ? keymap::tr("1x (normal)", "1x (normal)") : std::to_string(v.speed) + "x";
     case Command::volume: return std::to_string(v.volume) + "%";
     case Command::preset: return v.preset;
@@ -654,8 +663,11 @@ int Menu::flag_at(int x, int y) const {
     return -1;
 }
 
+int Menu::list_page() const {
+    return page_ == Page::picture ? 1 : page_ == Page::controls ? 2 : page_ == Page::display ? 3 : page_ == Page::steam ? 4 : 0;
+}
 int Menu::count() const {
-    return page_ == Page::keys ? key_rows_ + 2 : page_ == Page::options ? option_rows_ + 1 : static_cast<int>(entries_of(page_ == Page::picture ? 1 : page_ == Page::controls ? 2 : page_ == Page::display ? 3 : 0).size());
+    return page_ == Page::keys ? key_rows_ + 2 : page_ == Page::options ? option_rows_ + 1 : static_cast<int>(entries_of(list_page()).size());
 }
 
 void Menu::fit() {
@@ -725,14 +737,14 @@ Command Menu::choose() {
         back();
         return Command::none;
     }
-    const Command c = entries_of(page_ == Page::picture ? 1 : page_ == Page::controls ? 2 : page_ == Page::display ? 3 : 0)[static_cast<std::size_t>(selected_)].cmd;
+    const Command c = entries_of(list_page())[static_cast<std::size_t>(selected_)].cmd;
     if (c == Command::back_page) {
         back();
         return c;
     }
-    if (c == Command::game_options || c == Command::picture_page || c == Command::controls_page || c == Command::display_page) {
+    if (c == Command::game_options || c == Command::picture_page || c == Command::controls_page || c == Command::display_page || c == Command::steam_page) {
         main_selected_ = selected_;
-        page_ = c == Command::game_options ? Page::options : c == Command::picture_page ? Page::picture : c == Command::display_page ? Page::display : Page::controls;
+        page_ = c == Command::game_options ? Page::options : c == Command::picture_page ? Page::picture : c == Command::display_page ? Page::display : c == Command::steam_page ? Page::steam : Page::controls;
         selected_ = 0;
         return c;
     }
@@ -771,8 +783,8 @@ Command Menu::choose() {
 Command Menu::side() const {
     if (page_ == Page::options) return selected_ < option_rows_ ? Command::option_toggle : Command::none;
     if (page_ == Page::keys) return Command::none;
-    const Command c = entries_of(page_ == Page::picture ? 1 : page_ == Page::controls ? 2 : page_ == Page::display ? 3 : 0)[static_cast<std::size_t>(selected_)].cmd;
-    return c == Command::preset || c == Command::hd_scenery || c == Command::hd_world || c == Command::film_hd || c == Command::hd_letters || c == Command::mods || c == Command::fps60 || c == Command::nintendo || c == Command::load || c == Command::speed || c == Command::volume || c == Command::look || c == Command::aa || c == Command::shape || c == Command::scale || c == Command::sharp_2d || c == Command::detail || c == Command::distant || c == Command::fullscreen || c == Command::fps || c == Command::vram || c == Command::vsync || c == Command::icons ? c
+    const Command c = entries_of(list_page())[static_cast<std::size_t>(selected_)].cmd;
+    return c == Command::preset || c == Command::hd_scenery || c == Command::hd_world || c == Command::film_hd || c == Command::hd_letters || c == Command::mods || c == Command::fps60 || c == Command::nintendo || c == Command::load || c == Command::speed || c == Command::volume || c == Command::look || c == Command::aa || c == Command::shape || c == Command::scale || c == Command::sharp_2d || c == Command::detail || c == Command::distant || c == Command::fullscreen || c == Command::fps || c == Command::vram || c == Command::vsync || c == Command::icons || c == Command::steam_both ? c
                                                                                                                                               : Command::none;
 }
 
@@ -849,6 +861,24 @@ std::string fit_width(const std::string &s, int px, bool bold, int max_w) {
     while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0u) == 0x80u) cut.pop_back();  // not in the middle of a letter
     if (!cut.empty() && static_cast<unsigned char>(cut.back()) >= 0xC0u) cut.pop_back();
     return cut + "\xE2\x80\xA6";
+}
+
+// `s` in lines of at most max_w: broken at spaces, and in Japanese, which has none, anywhere
+std::vector<std::string> wrapped(const std::string &s, int px, int max_w) {
+    Text &t = text();
+    std::vector<std::string> lines;
+    std::string line;
+    for (std::size_t at = 0; at < s.size();) {
+        std::size_t end = at + 1;
+        while (end < s.size() && (static_cast<unsigned char>(s[end]) & 0xC0u) == 0x80u) ++end;
+        if (end - at < 3)   // a word, with the space after it
+            while (end < s.size() && s[end - 1] != ' ' && static_cast<unsigned char>(s[end]) < 0xE3u) ++end;
+        const std::string piece = s.substr(at, end - at);
+        if (!line.empty() && t.width(line + piece, px, true) > max_w) lines.push_back(line), line.clear();
+        line += piece, at = end;
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
 }
 
 }  // namespace
@@ -1034,9 +1064,9 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
     const int margin = u(18), pad = u(26), row_h = u(40), label_px = u(17), value_px = u(16), caption_px = u(12);
     // the widest label and value decide the width (at least 620 units)
     int label_w = 0, value_w = 0;
-    const int page = page_ == Page::picture ? 1 : page_ == Page::controls ? 2 : page_ == Page::display ? 3 : 0;
+    const int page = list_page();
     const std::vector<Entry> &list = entries_of(page);
-    for (int pg = 0; pg < 4; ++pg)   // over all four pages, so that the panel keeps its width from page to page
+    for (int pg = 0; pg < 5; ++pg)   // over all the pages, so that the panel keeps its width from page to page
         for (const Entry &e : entries_of(pg)) {
         label_w = std::max(label_w, t.width(label_of(e.cmd), label_px, true));
         value_w = std::max(value_w, t.width(value_of(e.cmd, values), value_px, true) + (e.cmd == Command::volume ? u(162) : e.cmd == Command::icons ? u(122) : 0));
@@ -1072,7 +1102,7 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
         } else {
             flag_w_ = 0;
         }
-        const std::string title = page == 1 ? keymap::tr("Picture", "Imagem") : page == 2 ? keymap::tr("Controls", "Controlos") : page == 3 ? keymap::tr("Display", "Ecr\xC3\xA3") : keymap::tr("Quick menu", "Menu r\xC3\xA1pido");
+        const std::string title = page == 1 ? keymap::tr("Picture", "Imagem") : page == 2 ? keymap::tr("Controls", "Controlos") : page == 3 ? keymap::tr("Display", "Ecr\xC3\xA3") : page == 4 ? label_of(Command::steam_page) : keymap::tr("Quick menu", "Menu r\xC3\xA1pido");
         y += title_line(c, u, margin + pad, page == 0 ? fx_en - u(18) : out.width - margin - pad, y, title, keymap::tr("PAUSED", "EM PAUSA"), true);
         divider(c, u, margin + pad, inner_w - 2 * pad, y);
         y += u(6);
@@ -1114,7 +1144,7 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
                 int right = x0 + row_w - u(14) - u(46) - u(14);
                 if (cmd == Command::fullscreen || cmd == Command::fps60 || cmd == Command::fps || cmd == Command::vram || cmd == Command::detail || cmd == Command::nintendo) {
                     toggle(*c, u, right, mid, cmd == Command::fps60 ? values.fps60 : cmd == Command::fps ? values.show_fps : cmd == Command::vram ? values.show_vram : cmd == Command::detail ? values.detail : cmd == Command::nintendo ? values.nintendo : values.fullscreen);
-                } else if (cmd == Command::game_options || cmd == Command::picture_page || cmd == Command::controls_page || cmd == Command::display_page) {
+                } else if (cmd == Command::game_options || cmd == Command::picture_page || cmd == Command::controls_page || cmd == Command::display_page || cmd == Command::steam_page) {
                     const int rw = t.width(kRight, value_px, true);   // opens a page
                     t.draw(*c, right - rw, mid - t.line_height(value_px) / 2, kRight, value_px, true, lit ? kAccent : kDim);
                 } else if (const std::string value = value_of(cmd, values); !value.empty()) {
@@ -1156,6 +1186,17 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
                     c->blend(tx + i, ty + j, values.load_thumb[static_cast<std::size_t>(sy) * values.load_thumb_w + sx] | 0xFF000000u, 1.0f);
                 }
             c->outline(static_cast<float>(tx - border), static_cast<float>(ty - border), static_cast<float>(tw + 2 * border), static_cast<float>(th + 2 * border), static_cast<float>(u(8)), std::max(1.0f, u.k), kAccent);
+        }
+        if (page == 4) {  // what the highlighted line does, or what the last import or export did
+            const Command cmd = list[static_cast<std::size_t>(selected_)].cmd;
+            const std::string note = !values.steam_note.empty() ? values.steam_note
+                                     : cmd == Command::steam_import ? keymap::tr("Brings the Steam version's saves onto your memory card. No save on the card is lost.", "Traz os saves da vers\xC3\xA3o Steam para o teu cart\xC3\xA3o de mem\xC3\xB3ria. Nenhum save do cart\xC3\xA3o se perde.")
+                                     : cmd == Command::steam_export ? keymap::tr("Takes your memory card's saves to the Steam version. What it writes over is copied first. Close the Steam game before.", "Leva os saves do teu cart\xC3\xA3o de mem\xC3\xB3ria para a vers\xC3\xA3o Steam. O que for substitu\xC3\xAD" "do \xC3\xA9 copiado antes. Fecha primeiro o jogo da Steam.")
+                                     : cmd == Command::steam_both ? keymap::tr("When you went on from the same save in both games: keep both, or only the one saved last.", "Quando continuaste o mesmo save nos dois jogos: ficam os dois, ou s\xC3\xB3 o \xC3\xBAltimo gravado.") : std::string();
+            y += u(12);
+            const std::vector<std::string> lines = wrapped(note, u(14), inner_w - 2 * pad);
+            for (std::size_t i = 0; c && i < lines.size() && i < 3; ++i) t.draw(*c, margin + pad, y + static_cast<int>(i) * t.line_height(u(14)), lines[i], u(14), true, !values.steam_note.empty() ? kAccent : kDim);
+            y += 3 * t.line_height(u(14));   // (always as high, so that the lines above stay where they are)
         }
         y += u(10);
         divider(c, u, margin + pad, inner_w - 2 * pad, y);

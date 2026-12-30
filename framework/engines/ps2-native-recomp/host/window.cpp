@@ -2,6 +2,7 @@
 #include "big_stack_thread.hpp"
 #include "stick_map.hpp"
 
+#include "ps2/steam_saves.hpp"
 #include "ps2/system.hpp"
 #include "ps2/twin.hpp"
 
@@ -179,6 +180,8 @@ const char *aa_name() {
     return edges ? (g_taa ? keymap::tr("Edges + temporal", "Contornos + temporal") : keymap::tr("Edges (FXAA)", "Contornos (FXAA)"))
                  : (g_taa ? keymap::tr("Temporal (TAA)", "Temporal (TAA)") : keymap::tr("Off", "Desligado"));
 }
+bool g_steam_newest = false;      // the quick menu's Steam saves page: a save played on in both games: the newest is kept, not both
+std::string g_steam_note;         // and what the last import or export did
 int current_preset();             // the quick menu's presets (before menu_command)
 std::string preset_name(int p);
 // the notices of the quick saves and the report (runtime/src/quick_keys.inc) in the menu's language
@@ -187,6 +190,18 @@ std::string trf(const char *en, const char *pt, const std::string &a, const std:
     char out[512];
     std::snprintf(out, sizeof out, keymap::tr(en, pt), a.c_str(), b.c_str());
     return out;
+}
+// what an import from the Steam version or an export to it did, for the menu
+std::string steam_text(const ps2::steam::Result &r, bool import) {
+    if (r.no_folder)
+        return keymap::tr("The Steam version's saves were not found on this PC. Start it once, or choose their folder in the launcher.",
+                          "Os saves da vers\xC3\xA3o Steam n\xC3\xA3o foram encontrados neste PC. Abre-a uma vez, ou escolhe a pasta no launcher.");
+    if (!r.error.empty()) return keymap::tr("That did not work. The log says why.", "N\xC3\xA3o funcionou. O registo diz porqu\xC3\xAA.");
+    std::string text = r.added + r.updated ? trf("%s new, %s brought up to date.", "%s novos, %s atualizados.", std::to_string(r.added), std::to_string(r.updated))
+                                           : std::string(keymap::tr("Nothing new to bring over.", "Nada de novo para passar."));
+    if (import && r.added + r.updated) text += std::string(" ") + keymap::tr("Load them in the game's own menu.", "Carrega-os no menu do jogo.");
+    if (const int out = r.damaged + r.full; out) text += " " + trf("%s left out (damaged, or no room).", "%s de fora (danificados, ou sem espa\xC3\xA7o).", std::to_string(out));
+    return text;
 }
 std::string notice_text(const std::string &en) {
     if (keymap::language() == 0) return en;
@@ -1601,6 +1616,7 @@ void menu_paint(bool show_again) {
                 v.option_rows.push_back({keymap::tr(o.en.c_str(), o.pt.c_str()), keymap::tr(o.note_en.c_str(), o.note_pt.c_str()), option_on(o), o.casual, o.r3 ? "R3" : "", o.bonus && !ps2::voices::on()});
             v.option_note = g_option_note;
         }
+        v.steam_newest = g_steam_newest, v.steam_note = g_steam_note;
         if (g_menu.on_keys_page()) {
             for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
             v.key_note = g_key_note;
@@ -2336,6 +2352,14 @@ void menu_command(quickmenu::Command c, int step) {
     }
     case Command::change_keys: g_key_note.clear(); break;  // (the menu has switched to its keys page)
     case Command::game_options: g_option_note.clear(); break;  // (the menu has switched to its Game options page)
+    case Command::steam_page: g_steam_note.clear(); break;
+    case Command::steam_both: g_steam_newest = !g_steam_newest, g_steam_note.clear(); break;
+    case Command::steam_import: case Command::steam_export: {   // (the game waits for the menu; the card changes in one step, sio2.cpp edit_card)
+        ps2::steam::Options o;
+        o.newest = g_steam_newest;
+        g_steam_note = steam_text(ps2::steam::exchange(c == Command::steam_import ? ps2::steam::Way::import : ps2::steam::Way::export_, o), c == Command::steam_import);
+        break;
+    }
     case Command::picture_page: case Command::display_page: case Command::controls_page: case Command::back_page: break;  // (the menu has switched page)
     case Command::option_toggle: {
         const int i = g_menu.option_row();
@@ -2827,6 +2851,20 @@ void menu_test_tick() {
     g_menu.move(1);         // Controls
     menu_command(g_menu.choose(), 1);
     shot(5);
+    if (ps2::steam::available()) {
+        g_menu.back();
+        g_menu.move(1);     // Steam saves: import, export, what becomes of two
+        menu_command(g_menu.choose(), 1);
+        shot(10);
+        menu_command(g_menu.choose(), 1);
+        shot(11);
+        g_menu.move(1);
+        menu_command(g_menu.choose(), 1);
+        shot(12);
+        g_menu.move(1);
+        menu_command(g_menu.choose(), 1);
+        shot(13);
+    }
     close_menu("test");
 }
 

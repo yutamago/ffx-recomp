@@ -228,6 +228,15 @@ Tested with: "Final Fantasy X + International HD Textures" by IceBullet (Curse_A
 Unzip it and choose its "replacements" folder. It is a third-party pack, not part of FFX Recomp and not made for it:
 download it from its author's page, and support the author there if you like it.
 
+Saves of the Steam version
+--------------------------
+A save of FINAL FANTASY X/X-2 HD Remaster goes on here, and one of yours goes on there: launcher, Game tab, or F1 > Steam saves while you play.
+- Import: the Steam version's saves go onto your memory card (its automatic save too). Load them in the game's own menu.
+- Export: your card's saves go to the Steam version. One that came from there goes back to its own file, a new one gets a free one.
+  Close the Steam game first.
+- A save you went on from in both games is kept twice; in F1 > Steam saves you can choose the newest instead.
+- What is written over is copied before (savefiles\ffx.steam-backups and savefiles\ffx.backups). Damaged saves are left out.
+
 Mods
 ----
 A mod changes the pictures of the game (characters, clothes, menus, portraits...), never your saves, the game itself or the achievements.
@@ -248,6 +257,7 @@ Folders
 - recompdata\            everything the game and the launcher write (RecompLauncher uses the same folder):
     savefiles\           everything of yours, in one place (copy it to keep it):
       ffx.ps2            the memory card (the game's saves); backups in ffx.backups
+      ffx.steam-backups\ the Steam version's saves as they were before an export wrote over them
       states\            the save states
       keys.ini           keys and options (the launcher and the quick menu write here)
       achievements.txt   the achievements you have had, for the one that needs all the others

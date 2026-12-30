@@ -3,6 +3,7 @@
 #include "ps2/disc.hpp"
 #include "ps2/disc_bundle.hpp"
 #include "ps2/os.hpp"
+#include "ps2/steam_saves.hpp"
 #include "ps2/system.hpp"
 #include "ps2/ee_live.hpp"
 #include "ps2/vu_live.hpp"
@@ -116,7 +117,9 @@ int usage() {
                  "              [--trace-iop] [--trace-iop-hle] [--frames-dir dir] [--frame-every n] [--frame-at n]...\n"
                  "              [--press frame:button[+button][:frames]]... [--window] [--fullscreen]\n"
                  "              [--save-state frame:file] [--load-state file|newest] [--quick-dir dir] [--widescreen] [--widescreen-10] [--patches file]\n"
-                 "              [--record file] [--no-record] [--replay file [--replay-continue]] [--rtc seconds] [--game-dir dir]\n");
+                 "              [--record file] [--no-record] [--replay file [--replay-continue]] [--rtc seconds] [--game-dir dir]\n"
+                 "       ps2run --steam-import | --steam-export --memcard card.ps2 [--steam-folder dir] [--steam-numbers 1,2] [--newest] [--dry-run]\n"
+                 "       ps2run --steam-list [--steam-folder dir]\n");
     return 2;
 }
 
@@ -723,6 +726,8 @@ int main(int argc, char **argv) {
         argv = utf8_argv.data();
     }
 #endif
+    // the saves of the game's Steam version, in and out of a memory card: no game runs
+    if (int code = 0; ps2::steam::command_line(argc, argv, code)) return code;
     // A game packed into this very file (tools/ps2_disc_toolkit bundle) starts with no program: the disc comes from
     // the file itself and the saves go beside it. Any option after the name still works (--frames, --window, ...).
     ps2::disc::SelfBundleInfo bundle_info;

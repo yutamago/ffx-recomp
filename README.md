@@ -47,6 +47,8 @@ Everything the game writes (memory card, settings, save states, logs, the build)
 - **English or Japanese voices**, with the texts of any of the discs above, changed at any moment.
 - **Cross-save between every disc:** the English, French, German, Italian, Spanish and Japanese International discs show, load
   and save over each other's memory card saves. Start in one language and go on in another.
+- **Saves of the Steam version, both ways:** bring your saves of FINAL FANTASY X/X-2 HD Remaster here and take yours back there, in the
+  launcher (Game tab) or the quick menu (Steam saves). Nothing is written over without a copy.
 - **Real 16:9 and 16:10:** the 3D scenes show more at both sides, and nothing is stretched. 16:10 is the shape of the Steam Deck's screen.
   The original 4:3, or 4:3 stretched to fill the screen, are still there (F3).
 - **60 FPS (optional):** new pictures in between the game's own; the speed of the game, the sound and the voices stay as they are. For a
@@ -77,6 +79,25 @@ Everything the game writes (memory card, settings, save states, logs, the build)
 - Supports Recomp Achievements: 42 of them, the last one for those who have all the others.
 
 See `README.txt` in the release for all options and the list of fixes.
+
+## Saves of the Steam version
+
+The Steam version keeps the same save as the PlayStation 2, so a save goes on in either game. In the launcher (Game tab) or the quick menu
+(F1 › Steam saves):
+
+- **Import** puts the Steam version's saves on the memory card, its automatic save too. Load them in the game's own menu.
+- **Export** takes the card's saves to the Steam version. A save that came from there goes back to its own file; a new one gets the next
+  free file, and never the automatic save's. Close the Steam game first.
+- A save you went on from in both games is kept twice. In the quick menu you can choose to keep the newest instead.
+- Damaged saves are left out. What is written over is copied before: Steam's files to `savefiles\ffx.steam-backups`, the card to
+  `savefiles\ffx.backups`.
+
+The folder is found by itself (`Documents\SQUARE ENIX\FINAL FANTASY X&X-2 HD Remaster\FINAL FANTASY X`; on Linux in the game's Proton
+folder); if not, the launcher asks for it. On a command line, with the game closed:
+
+    ps2run --steam-list
+    ps2run --steam-import --memcard ffx.ps2 [--steam-folder <folder>] [--steam-numbers 1,2,5] [--newest] [--dry-run]
+    ps2run --steam-export --memcard ffx.ps2 [--steam-folder <folder>] [--newest] [--dry-run]
 
 ## HD textures
 
